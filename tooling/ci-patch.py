@@ -169,6 +169,15 @@ def patch_reconnect_chip() -> None:
                  'reconnecting: link?.phase')
 
 
+def patch_approval_reason() -> None:
+    """The approval card shows the host's reason whole instead of clipping it."""
+    replace_once(
+        'app/lib/ui/chat/widgets/approval_card.dart',
+        "                  reason,\n                  maxLines: 3,\n                  overflow: TextOverflow.ellipsis,\n",
+        "                  reason,\n",
+    )
+
+
 # --- remote link keep-alive ----------------------------------------------------
 
 KEEPALIVE_SERVICE = 'app/android/app/src/main/kotlin/io/github/ccch1mneyyy/dsh_app/remote/LinkKeepAliveService.kt'
@@ -345,6 +354,7 @@ def patch_clipboard() -> None:
 def main() -> int:
     patch_chip()
     patch_reconnect_chip()
+    patch_approval_reason()
     patch_keepalive()
     patch_clipboard()
     print(f'local patches: {EDITS} edit(s)')
