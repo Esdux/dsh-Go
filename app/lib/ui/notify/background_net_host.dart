@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
 import '../../runtime/background_net.dart';
+import '../../remote/link_keepalive.dart';
 import '../chat/chat_header.dart';
 import '../settings/background_guide_page.dart';
 import '../theme/app_icons.dart';
@@ -35,6 +36,7 @@ class _BackgroundNetHostState extends ConsumerState<BackgroundNetHost> {
     super.initState();
     // hidden ⇄ shown: Home, the recents switcher, another app on top. Not the notification shade.
     _lifecycle = AppLifecycleListener(
+    ref.read(linkKeepAliveProvider);
       onHide: () => _controller.setVisible(false),
       onShow: () => _controller.setVisible(true),
     );

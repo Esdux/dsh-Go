@@ -1423,6 +1423,27 @@ class ChatController extends Notifier<ChatState> {
       _sent();
       // Delivered: sent, even if the watch moved on meanwhile (its echo comes on the new one).
       if (!_currentOperation(operation)) return true;
+      if (effective == SendMode.interrupt) {
+        // Give the inbox row five seconds; a prompt sent right after a cancel can
+        // be swallowed by the host without an error. Resending under the same id
+        // is what 「编辑后重发」 does by hand, and DSH dedups on that id.
+        final row = await _awaitInbox(operation, requestId, timeout: const Duration(seconds: 5));
+        if (row != null) {
+          if (!state.running && await _takeOut(operation, row)) {
+            await _putBack(operation, [row]);
+          }
+        } else if (_currentOperation(operation)) {
+          await _deliver(
+            operation,
+            body,
+            attachments,
+            receipts,
+            requestId: requestId,
+            mode: promptMode,
+            deliveryAllowed: deliveryAllowed,
+          );
+        }
+      }
       state = state.copyWith(error: stopFailed, notice: notice);
       return true;
     } catch (e) {
@@ -1453,6 +1474,22 @@ class ChatController extends Notifier<ChatState> {
 
   /// Explicit recovery for an older Host that lost a claimed input. It never
   /// writes into the composer, and rechecks identity after the editor/sync wait.
+  /// Waits for the inbox row a just-delivered prompt gets; null when none shows
+  /// up within [timeout] (the host swallowed it).
+  Future<PendingPrompt?> _awaitInbox(
+    _ChatOperation operation,
+    String requestId, {
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
+    final deadline = DateTime.now().add(timeout);
+    while (_currentOperation(operation) && DateTime.now().isBefore(deadline)) {
+      final mine = _pending.where((p) => p.requestId == requestId && p.inboxId != null).firstOrNull;
+      if (mine != null) return mine;
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+    }
+    return null;
+  }
+
   Future<bool> retryFailed(PendingPrompt prompt, String text) async {
     if (!_retryingFailed.add(prompt.requestId)) return false;
     try {
