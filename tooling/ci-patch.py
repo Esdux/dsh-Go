@@ -243,7 +243,7 @@ def patch_keepalive() -> None:
     )
     insert_after(
         'app/lib/ui/notify/background_net_host.dart',
-        '    _lifecycle = AppLifecycleListener(',
+        '    super.initState();',
         '    ref.read(linkKeepAliveProvider);\n',
         'linkKeepAliveProvider',
     )

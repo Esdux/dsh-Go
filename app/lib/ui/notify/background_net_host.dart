@@ -35,8 +35,9 @@ class _BackgroundNetHostState extends ConsumerState<BackgroundNetHost> {
   void initState() {
     super.initState();
     // hidden ⇄ shown: Home, the recents switcher, another app on top. Not the notification shade.
-    _lifecycle = AppLifecycleListener(
+    // Starts the remote-link keep-alive service on the way out.
     ref.read(linkKeepAliveProvider);
+    _lifecycle = AppLifecycleListener(
       onHide: () => _controller.setVisible(false),
       onShow: () => _controller.setVisible(true),
     );
