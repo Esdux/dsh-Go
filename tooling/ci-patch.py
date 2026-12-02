@@ -178,6 +178,15 @@ def patch_approval_reason() -> None:
     )
 
 
+def patch_launch_no_wait() -> None:
+    """The app shows as soon as it is ready: no 4.3 s launch motion to sit through."""
+    replace_once(
+        'app/lib/launch/launch_state.dart',
+        '  bool get _coldHold => !_skipped && !_reduced;',
+        '  bool get _coldHold => false;',
+    )
+
+
 def patch_launch_fade() -> None:
     """No launch cross-fade: the splash goes as soon as the frame is ready."""
     replace_once(
@@ -365,6 +374,7 @@ def main() -> int:
     patch_reconnect_chip()
     patch_approval_reason()
     patch_launch_fade()
+    patch_launch_no_wait()
     patch_keepalive()
     patch_clipboard()
     print(f'local patches: {EDITS} edit(s)')

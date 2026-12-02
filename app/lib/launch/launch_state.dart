@@ -399,7 +399,7 @@ class LaunchController extends ChangeNotifier {
   /// What the launch screen still covers (before the hand-over too), with motion allowed: its
   /// whole round on every cold start of the app, whatever the engine is doing (the user's own
   /// picture opening, then however long it is; the default whale, 4.3 s).
-  bool get _coldHold => !_skipped && !_reduced;
+  bool get _coldHold => false;
 
   /// Whether the launch screen stays although the app is ready: until its motion has played its
   /// round (the engine running, starting or off). A tap ends it.
