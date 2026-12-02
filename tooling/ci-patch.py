@@ -178,6 +178,15 @@ def patch_approval_reason() -> None:
     )
 
 
+def patch_launch_fade() -> None:
+    """No launch cross-fade: the splash goes as soon as the frame is ready."""
+    replace_once(
+        'app/android/app/src/main/kotlin/io/github/ccch1mneyyy/dsh_app/launch/LaunchScreen.kt',
+        'private const val FADE_MS = 160L',
+        'private const val FADE_MS = 0L',
+    )
+
+
 # --- remote link keep-alive ----------------------------------------------------
 
 KEEPALIVE_SERVICE = 'app/android/app/src/main/kotlin/io/github/ccch1mneyyy/dsh_app/remote/LinkKeepAliveService.kt'
@@ -355,6 +364,7 @@ def main() -> int:
     patch_chip()
     patch_reconnect_chip()
     patch_approval_reason()
+    patch_launch_fade()
     patch_keepalive()
     patch_clipboard()
     print(f'local patches: {EDITS} edit(s)')

@@ -58,7 +58,7 @@ object LaunchScreen {
     private const val TAG = "DshLaunch"
 
     /** The splash dissolves into the app's frame: unseen when the two match, soft where a vendor's differs. */
-    private const val FADE_MS = 160L
+    private const val FADE_MS = 0L
 
     /** Dart never followed up (a crash, a stall): the splash goes anyway. */
     private const val REVEAL_TIMEOUT_MS = 900L
