@@ -16,7 +16,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../agents/header_agents.dart' show HeaderBack;
 import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
-import '../../clipboard/clipboard_image.dart';
 import '../../notify/chat_alerts.dart' show AlertKind, approvalText, questionText;
 import '../../runtime/local_footprint.dart' show RuntimeMissing;
 import '../../runtime/runtime_bridge.dart' show RuntimePhase;
@@ -1246,26 +1245,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
       _toast(appL10n.chatReadImageFailed);
       return;
     }
-    final extension = switch (content.mimeType) {
+    final extension = switch (inlineImageType(data)) {
       'image/jpeg' => 'jpg',
       'image/gif' => 'gif',
       'image/webp' => 'webp',
       _ => 'png',
     };
     _addDrafts([DraftAttachment.sniff('${appL10n.fileImageName}.$extension', data)]);
-  }
-
-  /// A picture on the system clipboard: into the tray, not sent.
-  Future<void> _pasteImageFromClipboard() async {
-    final image = await ref.read(clipboardImageProvider).read();
-    if (!mounted) return;
-    if (image == null) {
-      _toast(appL10n.chatPasteImageEmpty);
-      return;
-    }
-    _addDrafts([
-      DraftAttachment.sniff('${appL10n.fileImageName}.${image.extension}', image.bytes),
-    ]);
   }
 
   void _addDrafts(List<DraftAttachment> picked, {String? problem}) {
@@ -2503,7 +2489,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                                     voice: _voice,
                                     onKeyEvent: _composerKey,
                                     onContentInserted: connected ? _pasteContent : null,
-                                    onPasteImage: connected ? _pasteImageFromClipboard : null,
                                     onStop: _stop,
                                     hasAttachments: _drafts.isNotEmpty,
                                     leading: AttachButton(onPressed: connected ? _attach : null),

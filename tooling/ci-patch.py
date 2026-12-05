@@ -276,97 +276,24 @@ def patch_keepalive() -> None:
     )
 
 
-# --- paste a picture from the clipboard ----------------------------------------
+# --- paste a picture from the clipboard ---------------------------------------
 
-CLIPBOARD_IMAGES = 'app/android/app/src/main/kotlin/io/github/ccch1mneyyy/dsh_app/clipboard/ClipboardImages.kt'
-CLIPBOARD_DART = 'app/lib/clipboard/clipboard_image.dart'
-
-
-def patch_clipboard() -> None:
-    for path in [CLIPBOARD_IMAGES, CLIPBOARD_DART]:
-        restore(path)
-    insert_after(
-        'app/android/app/src/main/kotlin/io/github/ccch1mneyyy/dsh_app/runtime/RuntimePlugin.kt',
-        'import io.github.ccch1mneyyy.dsh_app.remote.LinkKeepAliveService',
-        'import io.github.ccch1mneyyy.dsh_app.clipboard.ClipboardImages\n',
-        'clipboard.ClipboardImages',
-    )
-    insert_after(
-        'app/android/app/src/main/kotlin/io/github/ccch1mneyyy/dsh_app/runtime/RuntimePlugin.kt',
-        '"getStatus" -> result.success(controller.status())',
-        '            // A copied picture lives behind a content:// URI; the text clipboard cannot see it.\n'
-        '            "readClipboardImage" -> result.success(ClipboardImages.read(appContext))\n',
-        'readClipboardImage',
-    )
-    insert_after(
-        'app/lib/ui/chat/composer.dart',
-        '    this.onContentInserted,',
-        '    this.onPasteImage,\n',
-        'this.onPasteImage',
-    )
-    insert_after(
-        'app/lib/ui/chat/composer.dart',
-        '  final TextEditingController controller;',
-        '''
-  /// Reads a picture off the system clipboard into the tray; null hides the
-  /// paste-image entry in the field's long-press menu.
-  final Future<void> Function()? onPasteImage;
-''',
-        'final Future<void> Function()? onPasteImage;',
-    )
+def patch_paste_image() -> None:
+    """The system clipboard may paste a picture straight into the composer: the field
+    accepts every image type, so Android's clipboard bar offers it, and the bytes arrive
+    through Flutter's own content insertion (chat_screen._pasteContent) into the tray."""
     replace_once(
         'app/lib/ui/chat/composer.dart',
-        '                  readOnly: dictating || phase == VoicePhase.starting,',
-        '''                  contextMenuBuilder: widget.onPasteImage == null
-                      ? null
-                      : (menuContext, state) => AdaptiveTextSelectionToolbar.buttonItems(
-                          anchors: state.contextMenuAnchors,
-                          buttonItems: [
-                            ...state.contextMenuButtonItems,
-                            ContextMenuButtonItem(
-                              label: appL10n.chatPasteImage,
-                              onPressed: () {
-                                state.hideToolbar();
-                                unawaited(widget.onPasteImage!());
-                              },
-                            ),
-                          ],
-                        ),
-                  readOnly: dictating || phase == VoicePhase.starting,''',
+        "                      allowedMimeTypes: const ['image/png', 'image/jpeg', 'image/gif', 'image/webp'],",
+        "                      allowedMimeTypes: const ['image/*'],",
     )
-    insert_after(
+    replace_once(
         'app/lib/ui/chat/chat_screen.dart',
-        "import '../../l10n/l10n.dart';",
-        "import '../../clipboard/clipboard_image.dart';\n",
-        'clipboard_image.dart',
+        '    final extension = switch (content.mimeType) {',
+        '    final extension = switch (inlineImageType(data)) {',
     )
-    insert_after(
-        'app/lib/ui/chat/chat_screen.dart',
-        'onContentInserted: connected ? _pasteContent : null,',
-        '                                    onPasteImage: connected ? _pasteImageFromClipboard : null,\n',
-        'onPasteImage:',
-    )
-    insert_after(
-        'app/lib/ui/chat/chat_screen.dart',
-        '  void _addDrafts(List<DraftAttachment> picked, {String? problem}) {',
-        '''  /// A picture on the system clipboard: into the tray, not sent.
-  Future<void> _pasteImageFromClipboard() async {
-    final image = await ref.read(clipboardImageProvider).read();
-    if (!mounted) return;
-    if (image == null) {
-      _toast(appL10n.chatPasteImageEmpty);
-      return;
-    }
-    _addDrafts([
-      DraftAttachment.sniff('${appL10n.fileImageName}.${image.extension}', image.bytes),
-    ]);
-  }
 
-''',
-        '_pasteImageFromClipboard',
-    )
-    patch_arb('app/lib/l10n/parts/chat_zh.arb', {'chatPasteImage': '粘贴图片', 'chatPasteImageEmpty': '剪贴板里没有图片'})
-    patch_arb('app/lib/l10n/parts/chat_en.arb', {'chatPasteImage': 'Paste image', 'chatPasteImageEmpty': 'No image on the clipboard'})
+
 
 
 def main() -> int:
@@ -376,7 +303,7 @@ def main() -> int:
     patch_launch_fade()
     patch_launch_no_wait()
     patch_keepalive()
-    patch_clipboard()
+    patch_paste_image()
     print(f'local patches: {EDITS} edit(s)')
     return 0
 

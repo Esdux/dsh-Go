@@ -67,7 +67,6 @@ class Composer extends StatefulWidget {
     this.waitHint,
     this.modeLabel,
     this.onContentInserted,
-    this.onPasteImage,
     this.maxLines = 6,
     this.hardwareEnterSends = false,
     this.sendWhenEmpty = false,
@@ -77,9 +76,6 @@ class Composer extends StatefulWidget {
 
   final TextEditingController controller;
 
-  /// Reads a picture off the system clipboard into the tray; null hides the
-  /// paste-image entry in the field's long-press menu.
-  final Future<void> Function()? onPasteImage;
   final FocusNode? focusNode;
 
   /// The text field and its attached controls share this tap region.
@@ -588,25 +584,10 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
                   contentInsertionConfiguration: switch (widget.onContentInserted) {
                     final onInserted? => ContentInsertionConfiguration(
                       onContentInserted: onInserted,
-                      allowedMimeTypes: const ['image/png', 'image/jpeg', 'image/gif', 'image/webp'],
+                      allowedMimeTypes: const ['image/*'],
                     ),
                     null => null,
                   },
-                  contextMenuBuilder: widget.onPasteImage == null
-                      ? null
-                      : (menuContext, state) => AdaptiveTextSelectionToolbar.buttonItems(
-                          anchors: state.contextMenuAnchors,
-                          buttonItems: [
-                            ...state.contextMenuButtonItems,
-                            ContextMenuButtonItem(
-                              label: appL10n.chatPasteImage,
-                              onPressed: () {
-                                state.hideToolbar();
-                                unawaited(widget.onPasteImage!());
-                              },
-                            ),
-                          ],
-                        ),
                   readOnly: dictating || phase == VoicePhase.starting,
                   minLines: 1,
                   maxLines: widget.maxLines,

@@ -16,7 +16,6 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import android.provider.Settings
 import io.github.ccch1mneyyy.dsh_app.remote.LinkKeepAliveService
-import io.github.ccch1mneyyy.dsh_app.clipboard.ClipboardImages
 import io.github.ccch1mneyyy.dsh_app.MainActivity
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
@@ -114,8 +113,6 @@ class RuntimePlugin :
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "getStatus" -> result.success(controller.status())
-            // A copied picture lives behind a content:// URI; the text clipboard cannot see it.
-            "readClipboardImage" -> result.success(ClipboardImages.read(appContext))
             "startLinkKeepAlive" -> {
                 try {
                     LinkKeepAliveService.start(appContext)
