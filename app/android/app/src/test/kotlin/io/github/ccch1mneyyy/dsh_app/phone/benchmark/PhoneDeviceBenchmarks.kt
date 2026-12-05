@@ -102,6 +102,7 @@ internal data class BenchmarkRow(
     val events: List<BenchmarkClock.Delivered>,
     val confirmationRequests: List<ConfirmRequest>,
     val handoffRequests: List<Pair<String, Long>>,
+    val timeAccountingMs: Map<String, Long> = emptyMap(),
 ) {
     fun tsv() = listOf(scenario, modelCalls, screenReads, waitMs, outputChars, userWaitMs, elapsedMs,
         confirmations, captureNodes, dispatches, handoffs, ocrCalls, events.size,
@@ -122,7 +123,7 @@ internal object PhoneDeviceBenchmarks {
         val model = ScriptedPhoneModel()
         try {
             for (request in requests) {
-                fixture.clock.advance(request.steps.first().thinkMs)
+                fixture.clock.advance(request.steps.first().thinkMs, "main_model")
                 val (tool, args) = when (request) {
                     is BenchmarkRequest.Single -> request.step.tool to model.request(request.step)
                     is BenchmarkRequest.Plan -> PhoneToolCatalog.RUN to model.requestPlan(request.steps, request.strategy)
@@ -292,15 +293,15 @@ internal object PhoneDeviceBenchmarks {
                 listOf(read, ModelStep("tap", "只看圆形", expect = "筛选后 2 项", expectInOrder = listOf("圆形 A", "圆形 C")))),
             BenchmarkScenario("collect-until", listPage(1), (2..3).map { change("scroll", "list", listPage(it)) },
                 listOf(read, ModelStep("collect", "可下滑", args = mapOf("max_pages" to 5, "until" to "Page 3 item 4"),
-                    expect = "收集到 15 条（翻了 3 页", expectInOrder = listOf("Page 1 item 1", "Page 2 item 1", "Page 3 item 1")))),
+                    expect = "收集到 15 条（读取 3 页", expectInOrder = listOf("Page 1 item 1", "Page 2 item 1", "Page 3 item 1")))),
             BenchmarkScenario("collect-repeat-stop", listPage(1), List(2) { change("scroll", "list", listPage(1)) },
                 listOf(read, ModelStep("collect", "可下滑", args = mapOf("max_pages" to 10),
-                    expect = "收集到 5 条（翻了 3 页，停下原因：没有读到更多条目，可能已经到底"))),
+                    expect = "收集到 5 条（读取 3 页，停下原因：没有读到更多条目，可能已经到底"))),
             BenchmarkScenario("background-read", shelf, emptyList(),
                 listOf(read.copy(args = mapOf("background" to true), expect = "仓格 P：17")), screen = PhoneScreen.BACKGROUND),
             BenchmarkScenario("background-collect-one", listPage(1), emptyList(),
                 listOf(read.copy(args = mapOf("background" to true)), ModelStep("collect", "可下滑",
-                    args = mapOf("max_pages" to 1), expect = "收集到 5 条（翻了 1 页，停下原因：pageLimit")),
+                    args = mapOf("max_pages" to 1), expect = "收集到 5 条（读取 1 页，停下原因：pageLimit")),
                 screen = PhoneScreen.BACKGROUND),
             BenchmarkScenario("visual-empty-handoff", noFrame, emptyList(),
                 listOf(read.copy(args = mapOf("image" to false), expect = "未提供视觉元素"),
@@ -314,7 +315,9 @@ internal object PhoneDeviceBenchmarks {
 }
 
 fun main(args: Array<String>) {
-    require(args.toSet().size == args.size && args.all { it in setOf("--events", "--runtime", "--plans", "--read-plans") })
+    require(args.toSet().size == args.size && args.all {
+        it in setOf("--events", "--runtime", "--plans", "--read-plans", "--time-accounting")
+    })
     require("--plans" !in args || "--read-plans" !in args) { "Choose one plan strategy" }
     require(("--plans" !in args && "--read-plans" !in args) || "--runtime" in args) {
         "The plan comparison uses the runtime wait policy"
@@ -328,5 +331,6 @@ fun main(args: Array<String>) {
         }
         PhoneDeviceBenchmarks.run(it, policy, requests)
     }
-    print(if ("--events" in args) PhoneDeviceBenchmarks.eventReport(rows) else PhoneDeviceBenchmarks.report(rows))
+    print(if ("--time-accounting" in args) Json.write(rows.associate { it.scenario to it.timeAccountingMs })
+        else if ("--events" in args) PhoneDeviceBenchmarks.eventReport(rows) else PhoneDeviceBenchmarks.report(rows))
 }

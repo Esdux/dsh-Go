@@ -82,6 +82,7 @@ class PhoneLocalDismissTest {
             var additionalReadPackages: Set<String> = emptySet()
             var discardActionScreen = false
             var afterActionSettled: (String) -> Unit = {}
+            var dispatchObservation: (String, RuntimeFrame) -> RuntimeFrame? = { _, frame -> frame }
             var latest: RuntimeFrame? = null
             var counter = 0
             var captures = 0
@@ -186,6 +187,7 @@ class PhoneLocalDismissTest {
                     return ActionResult(false, "Auxiliary target changed; no tap", before.snapshot)
                 }
                 waiting.current()?.request?.onBeforeDispatch?.invoke(before)
+                waiting.current()?.request?.onDispatchObservation?.invoke(dispatchObservation(label, before))
                 actions += action
                 tapped += label
                 afterTap(label)
@@ -557,6 +559,7 @@ class PhoneLocalDismissTest {
             assertEquals(final.formatted.elements.single { it.label == "New item 7" }.id, next["id"])
             assertTrue(out.text.contains(final.snapshot.text + f.driver.resultNote))
             assertFalse(out.text.contains("只列变化"))
+            assertFalse(out.text.contains("变化摘要"))
         }
     }
 
@@ -873,6 +876,24 @@ class PhoneLocalDismissTest {
         }
     }
 
+    @Test fun auxiliaryTapsDoNotReplaceTheOriginalDispatchExpectation() {
+        val publicResults = mutableListOf<String>()
+        for (atDispatch in listOf(true, false, null)) Fixture().use { f ->
+            f.driver.nodes = if (atDispatch == true) page() else listOf(button("Continue"))
+            if (atDispatch == null) f.driver.dispatchObservation = { label, frame ->
+                frame.takeUnless { label == "Continue" }
+            }
+            val result = f.run(tap())
+            assertEquals(PlanOutcome.DONE, result.outcome)
+            assertEquals(listOf("Continue", "Skip"), f.tapped)
+            val step = result.steps.single()
+            assertEquals(atDispatch, step.expectMetAtDispatch)
+            assertEquals(listOf(closedSkip(1)), step.localActions)
+            publicResults += checkNotNull(f.last).text
+        }
+        assertEquals(1, publicResults.distinct().size)
+    }
+
     @Test fun dismissalWaitsShareTheOriginalStepTimeout() {
         Fixture().use { f ->
             f.afterTap = { label ->
@@ -890,14 +911,15 @@ class PhoneLocalDismissTest {
         }
     }
 
-    @Test fun omittedTimeoutKeepsEachPhysicalActionsDefaultWindow() {
+    @Test fun omittedTimeoutSharesTheDefaultConditionBudget() {
         Fixture().use { f ->
             delayedDismissalPrompt(f)
+            f.driver.defaultWaitMs = 8_000L
             val started = f.clock.nowMs()
             val result = f.run(tap() - "timeout_ms")
             assertEquals(PlanOutcome.DONE, result.outcome)
             assertEquals(listOf("Continue", "Skip"), f.tapped)
-            assertEquals(listOf(3000L, 3000L), f.driver.waitLimits)
+            assertEquals(listOf(8_000L, 5_600L), f.driver.waitLimits)
             assertEquals(3600L, f.clock.nowMs() - started)
             val step = result.steps.single()
             assertEquals(3600L, step.waitMs)
@@ -989,7 +1011,10 @@ class PhoneLocalDismissTest {
             }
             val result = f.run(tap())
             val after = checkNotNull(f.driver.latest)
-            assertEquals(PlanOutcome.DONE, result.outcome)
+            assertEquals(PlanOutcome.STOPPED, result.outcome)
+            assertTrue(result.steps.single().completed)
+            assertEquals(after.snapshot.text, result.screen)
+            assertTrue(result.message.orEmpty().contains("尚不能确认计划完成"))
             assertEquals(listOf("Continue", "Skip"), f.tapped)
             assertTrue(after.complete)
             assertTrue(after.formatted.hidden > 0)
