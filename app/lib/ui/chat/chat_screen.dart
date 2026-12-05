@@ -32,6 +32,7 @@ import '../../voice/live_words_model.dart';
 import '../../voice/streaming_pcm.dart';
 import '../../state/agents_state.dart' show subagentParentProvider;
 import '../../state/attachments.dart';
+import '../../clipboard/image_transcode.dart';
 import '../../state/balance_state.dart';
 import '../../state/chat_error_text.dart';
 import '../../state/chat_state.dart';
@@ -1238,20 +1239,38 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     }
   }
 
-  /// An image from the keyboard (screenshot, sticker): into the tray, not sent.
+  /// An image from the keyboard or the system clipboard: into the tray, not sent.
   void _pasteContent(KeyboardInsertedContent content) {
     final data = content.data;
     if (data == null || data.isEmpty) {
       _toast(appL10n.chatReadImageFailed);
       return;
     }
-    final extension = switch (inlineImageType(data)) {
+    unawaited(_pasteImageBytes(data));
+  }
+
+  /// BMP, HEIC, AVIF and TIFF are decoded first: the chat takes PNG, JPEG, GIF
+  /// and WebP inline.
+  Future<void> _pasteImageBytes(Uint8List data) async {
+    var bytes = data;
+    var type = inlineImageType(bytes);
+    if (type == null) {
+      final png = await transcodeToPng(bytes);
+      if (!mounted) return;
+      if (png == null) {
+        _toast(appL10n.chatReadImageFailed);
+        return;
+      }
+      bytes = png;
+      type = 'image/png';
+    }
+    final extension = switch (type) {
       'image/jpeg' => 'jpg',
       'image/gif' => 'gif',
       'image/webp' => 'webp',
       _ => 'png',
     };
-    _addDrafts([DraftAttachment.sniff('${appL10n.fileImageName}.$extension', data)]);
+    _addDrafts([DraftAttachment.sniff('${appL10n.fileImageName}.$extension', bytes)]);
   }
 
   void _addDrafts(List<DraftAttachment> picked, {String? problem}) {

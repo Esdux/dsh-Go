@@ -16,6 +16,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import android.provider.Settings
 import io.github.ccch1mneyyy.dsh_app.remote.LinkKeepAliveService
+import io.github.ccch1mneyyy.dsh_app.clipboard.ImageTranscoder
 import io.github.ccch1mneyyy.dsh_app.MainActivity
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
@@ -113,6 +114,10 @@ class RuntimePlugin :
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "getStatus" -> result.success(controller.status())
+            "imageToPng" -> {
+                val bytes = call.argument<ByteArray>("bytes")
+                result.success(if (bytes == null) null else ImageTranscoder.toPng(bytes))
+            }
             "startLinkKeepAlive" -> {
                 try {
                     LinkKeepAliveService.start(appContext)
