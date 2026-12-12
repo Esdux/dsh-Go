@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../companion/companion_state.dart';
 import '../diagnostics/app_error_log.dart';
 import '../l10n/l10n.dart';
 import '../usage/usage_stats.dart';
@@ -16,6 +17,7 @@ import 'models_state.dart';
 import 'notify_state.dart' show appForegroundProvider, callChatProvider;
 import 'run_pulse.dart';
 import 'sessions_state.dart';
+import 'talk_days_state.dart';
 
 /// How a message sent while a turn is running reaches the agent.
 enum SendMode {
@@ -463,6 +465,10 @@ class ChatController extends Notifier<ChatState> {
 
   final String sessionId;
   final ChatTranscript _transcript = ChatTranscript();
+  Map<String, ApprovalRequest>? _approvalsMap;
+  List<ApprovalRequest> _approvalsList = const [];
+  Map<String, UserQuestionRequest>? _questionsMap;
+  List<UserQuestionRequest> _questionsList = const [];
   int? _usageTurn;
   String? _usageAttempt;
   void Function(UsageOutcome, {UsageOperation? actual})? _usageTurnEnd;
@@ -1242,8 +1248,8 @@ class ChatController extends Notifier<ChatState> {
       resyncing: state.resyncing,
       stopping: running && state.stopping,
       title: _transcript.title,
-      approvals: _transcript.pendingApprovals.values.toList(),
-      questions: _transcript.pendingQuestions.values.toList(),
+      approvals: _pendingApprovalsList(),
+      questions: _pendingQuestionsList(),
       hasMoreHistory: _transcript.hasMoreHistory,
       loading: false,
       loadingOlder: state.loadingOlder,
@@ -1262,6 +1268,20 @@ class ChatController extends Notifier<ChatState> {
       goal: _transcript.goal,
       clockSkew: _skew ?? Duration.zero,
     );
+  }
+
+  List<ApprovalRequest> _pendingApprovalsList() {
+    final map = _transcript.pendingApprovals;
+    if (identical(map, _approvalsMap)) return _approvalsList;
+    _approvalsMap = map;
+    return _approvalsList = map.isEmpty ? const [] : List<ApprovalRequest>.unmodifiable(map.values);
+  }
+
+  List<UserQuestionRequest> _pendingQuestionsList() {
+    final map = _transcript.pendingQuestions;
+    if (identical(map, _questionsMap)) return _questionsList;
+    _questionsMap = map;
+    return _questionsList = map.isEmpty ? const [] : List<UserQuestionRequest>.unmodifiable(map.values);
   }
 
   /// Our pending prompts with their inbox slot, plus prompts waiting in the
@@ -1569,9 +1589,14 @@ class ChatController extends Notifier<ChatState> {
   }
 
   /// A message went out: one more turn in the usage statistics (only how
-  /// many).
+  /// many), and in today's square of 过去一年的对话 — unless it was to her in
+  /// the companion room, which counts her lines itself.
   void _sent() {
-    if (ref.mounted) ref.read(usageStatsProvider.notifier).count(UsageCount.turns);
+    if (!ref.mounted) return;
+    ref.read(usageStatsProvider.notifier).count(UsageCount.turns);
+    if (!ref.read(companionSessionFilterProvider)(ref.read(activeHostProvider), sessionId)) {
+      ref.read(talkDaysProvider.notifier).count();
+    }
   }
 
   void _finishUsageTurn(UsageOutcome outcome) {
