@@ -217,7 +217,7 @@ def patch_keepalive() -> None:
     )
     insert_after(
         'app/android/app/src/main/kotlin/io/github/ccch1mneyyy/dsh_app/runtime/RuntimePlugin.kt',
-        '"getStatus" -> result.success(controller.status())',
+        '        when (call.method) {',
         '''            "startLinkKeepAlive" -> {
                 try {
                     LinkKeepAliveService.start(appContext)
@@ -235,8 +235,9 @@ def patch_keepalive() -> None:
     )
     insert_after(
         'app/android/app/src/main/AndroidManifest.xml',
-        '<!-- Keeps the floating pet\'s process up when only remote hosts are used',
-        '''        <service
+        "<!-- Keeps the floating pet's process up when only remote hosts are used",
+        '''        <!-- Keeps a remote host link alive in the background (remote/LinkKeepAliveService.kt). -->
+        <service
             android:name=".remote.LinkKeepAliveService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
@@ -245,7 +246,7 @@ def patch_keepalive() -> None:
                 android:value="Keeps the user's remote agent session connected in the background" />
         </service>
 
-        <!-- Keeps a remote host link alive in the background (remote/LinkKeepAliveService.kt). -->
+        <!-- Keeps the floating pet's process up when only remote hosts are used (pet/PetOverlayService.kt). -->
 ''',
         'remote.LinkKeepAliveService',
     )
@@ -366,14 +367,15 @@ def patch_paste_image() -> None:
         'import io.github.ccch1mneyyy.dsh_app.clipboard.ImageTranscoder\n',
         'clipboard.ImageTranscoder',
     )
-    replace_once(
+    insert_after(
         'app/android/app/src/main/kotlin/io/github/ccch1mneyyy/dsh_app/runtime/RuntimePlugin.kt',
-        '            "getStatus" -> result.success(controller.status())',
-        '''            "getStatus" -> result.success(controller.status())
-            "imageToPng" -> {
+        '        when (call.method) {',
+        '''            "imageToPng" -> {
                 val bytes = call.argument<ByteArray>("bytes")
                 result.success(if (bytes == null) null else ImageTranscoder.toPng(bytes))
-            }''',
+            }
+''',
+        'imageToPng',
     )
     replace_once(
         'app/lib/ui/chat/chat_screen.dart',

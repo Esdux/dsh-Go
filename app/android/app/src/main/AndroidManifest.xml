@@ -332,7 +332,7 @@
                 android:value="Helps keep the user's active remote host connection running in the background" />
         </service>
 
-        <!-- Keeps the floating pet's process up when only remote hosts are used (pet/PetOverlayService.kt). -->
+        <!-- Keeps a remote host link alive in the background (remote/LinkKeepAliveService.kt). -->
         <service
             android:name=".remote.LinkKeepAliveService"
             android:exported="false"
@@ -342,7 +342,7 @@
                 android:value="Keeps the user's remote agent session connected in the background" />
         </service>
 
-        <!-- Keeps a remote host link alive in the background (remote/LinkKeepAliveService.kt). -->
+        <!-- Keeps the floating pet's process up when only remote hosts are used (pet/PetOverlayService.kt). -->
         <service
             android:name=".pet.PetOverlayService"
             android:exported="false"
