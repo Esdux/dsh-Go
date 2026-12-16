@@ -277,158 +277,42 @@ def patch_keepalive() -> None:
     )
 
 
-# --- paste a picture from the clipboard ---------------------------------------
+# --- paste any picture from the clipboard -------------------------------------
 
-# --- paste a picture from the clipboard ---------------------------------------
-
-PASTED_IMAGE_DART = '''// Clipboard pictures Flutter cannot decode itself (BMP, HEIC, AVIF, TIFF) are
-// decoded by the platform and come back as PNG, the format the chat takes inline.
-
-import 'dart:typed_data';
-import 'dart:ui' as ui;
-
-import 'package:flutter/services.dart';
-
-const _channel = MethodChannel('dsh/runtime');
-
-/// [bytes] as PNG, or null when neither Flutter nor the platform can decode it.
-Future<Uint8List?> transcodeToPng(Uint8List bytes) async {
-  final viaFlutter = await _decodeWithFlutter(bytes);
-  if (viaFlutter != null) return viaFlutter;
-  try {
-    return await _channel.invokeMethod<Uint8List>('imageToPng', {'bytes': bytes});
-  } catch (_) {
-    return null;
-  }
-}
-
-Future<Uint8List?> _decodeWithFlutter(Uint8List bytes) async {
-  try {
-    final codec = await ui.instantiateImageCodec(bytes);
-    final frame = await codec.getNextFrame();
-    final data = await frame.image.toByteData(format: ui.ImageByteFormat.png);
-    frame.image.dispose();
-    codec.dispose();
-    return data?.buffer.asUint8List();
-  } catch (_) {
-    return null;
-  }
-}
-'''
-
-PASTED_IMAGE_KT = '''package io.github.ccch1mneyyy.dsh_app.clipboard
-
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import java.io.ByteArrayOutputStream
-
-/** Formats Flutter cannot decode itself (HEIC, AVIF, TIFF, some BMP) become PNG. */
-object ImageTranscoder {
-    fun toPng(bytes: ByteArray): ByteArray? = try {
-        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
-        val out = ByteArrayOutputStream()
-        val ok = bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-        bitmap.recycle()
-        if (ok) out.toByteArray() else null
-    } catch (_: Throwable) {
-        null
-    }
-}
-'''
-
-
+# Formats the chat takes inline (PNG, JPEG, GIF, WebP) ride in the prompt. Anything
+# else the keyboard or the clipboard hands over (BMP, HEIC, AVIF, TIFF) goes in as a
+# plain file: the Host stages it with fileUploads and the agent reads it by path. The
+# field accepts every image/* so the system IME still offers paste for those formats.
 def patch_paste_image() -> None:
-    """The clipboard can paste any everyday picture (PNG, JPEG, GIF, WebP, BMP,
-    HEIC, AVIF, TIFF): the field accepts every image type, and formats the chat
-    does not take inline are decoded to PNG on their way to the tray."""
-    for path, body in (
-        ('app/lib/clipboard/image_transcode.dart', PASTED_IMAGE_DART),
-        ('app/android/app/src/main/kotlin/io/github/ccch1mneyyy/dsh_app/clipboard/ImageTranscoder.kt', PASTED_IMAGE_KT),
+    for path in (
+        'app/lib/clipboard/image_transcode.dart',
+        'app/android/app/src/main/kotlin/io/github/ccch1mneyyy/dsh_app/clipboard/ImageTranscoder.kt',
     ):
         target = ROOT / path
         if target.exists():
-            continue
-        target.parent.mkdir(parents=True, exist_ok=True)
-        write(target, body)
+            target.unlink()
+            print(f'removed {path}')
     replace_once(
         'app/lib/ui/chat/composer.dart',
-        "                      allowedMimeTypes: const ['image/png', 'image/jpeg', 'image/gif', 'image/webp'],",
-        "                      allowedMimeTypes: const ['image/*'],",
-    )
-    insert_after(
-        'app/lib/ui/chat/chat_screen.dart',
-        "import '../../state/attachments.dart';",
-        "import '../../clipboard/image_transcode.dart';\n",
-        'image_transcode.dart',
-    )
-    insert_after(
-        'app/android/app/src/main/kotlin/io/github/ccch1mneyyy/dsh_app/runtime/RuntimePlugin.kt',
-        'import io.github.ccch1mneyyy.dsh_app.remote.LinkKeepAliveService',
-        'import io.github.ccch1mneyyy.dsh_app.clipboard.ImageTranscoder\n',
-        'clipboard.ImageTranscoder',
-    )
-    insert_after(
-        'app/android/app/src/main/kotlin/io/github/ccch1mneyyy/dsh_app/runtime/RuntimePlugin.kt',
-        '        when (call.method) {',
-        '''            "imageToPng" -> {
-                val bytes = call.argument<ByteArray>("bytes")
-                result.success(if (bytes == null) null else ImageTranscoder.toPng(bytes))
-            }
-''',
-        'imageToPng',
+        "allowedMimeTypes: const ['image/png', 'image/jpeg', 'image/gif', 'image/webp'],",
+        "allowedMimeTypes: const ['image/*'],",
     )
     replace_once(
-        'app/lib/ui/chat/chat_screen.dart',
-        '''  /// An image from the keyboard (screenshot, sticker): into the tray, not sent.
-  void _pasteContent(KeyboardInsertedContent content) {
-    final data = content.data;
-    if (data == null || data.isEmpty) {
-      _toast(appL10n.chatReadImageFailed);
-      return;
-    }
-    final extension = switch (inlineImageType(data)) {
-      'image/jpeg' => 'jpg',
-      'image/gif' => 'gif',
-      'image/webp' => 'webp',
-      _ => 'png',
-    };
-    _addDrafts([DraftAttachment.sniff('${appL10n.fileImageName}.$extension', data)]);
-  }''',
-        '''  /// An image from the keyboard or the system clipboard: into the tray, not sent.
-  void _pasteContent(KeyboardInsertedContent content) {
-    final data = content.data;
-    if (data == null || data.isEmpty) {
-      _toast(appL10n.chatReadImageFailed);
-      return;
-    }
-    unawaited(_pasteImageBytes(data));
-  }
-
-  /// BMP, HEIC, AVIF and TIFF are decoded first: the chat takes PNG, JPEG, GIF
-  /// and WebP inline.
-  Future<void> _pasteImageBytes(Uint8List data) async {
-    var bytes = data;
-    var type = inlineImageType(bytes);
-    if (type == null) {
-      final png = await transcodeToPng(bytes);
-      if (!mounted) return;
-      if (png == null) {
-        _toast(appL10n.chatReadImageFailed);
-        return;
-      }
-      bytes = png;
-      type = 'image/png';
-    }
-    final extension = switch (type) {
-      'image/jpeg' => 'jpg',
-      'image/gif' => 'gif',
-      'image/webp' => 'webp',
-      _ => 'png',
-    };
-    _addDrafts([DraftAttachment.sniff('${appL10n.fileImageName}.$extension', bytes)]);
-  }''',
+        'app/lib/state/attachments.dart',
+        '''  final extension = switch (content.mimeType) {
+    'image/jpeg' => 'jpg',
+    'image/gif' => 'gif',
+    'image/webp' => 'webp',
+    _ => 'png',
+  };''',
+        '''  final extension = switch (content.mimeType) {
+    'image/jpeg' => 'jpg',
+    'image/gif' => 'gif',
+    'image/webp' => 'webp',
+    'image/bmp' => 'bmp',
+    _ => 'png',
+  };''',
     )
-
 
 def main() -> int:
     patch_chip()

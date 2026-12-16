@@ -179,6 +179,7 @@ DraftAttachment? keyboardPicture(KeyboardInsertedContent content) {
     'image/jpeg' => 'jpg',
     'image/gif' => 'gif',
     'image/webp' => 'webp',
+    'image/bmp' => 'bmp',
     _ => 'png',
   };
   return DraftAttachment.sniff('${appL10n.fileImageName}.$extension', data);
